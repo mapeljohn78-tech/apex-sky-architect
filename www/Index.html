@@ -1,0 +1,1747 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>APEX // Architect of the Sky</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #090d16;
+            font-family: 'Outfit', sans-serif;
+            touch-action: manipulation;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        @keyframes pulseSlow {
+            0%, 100% { transform: scale(1); opacity: 0.95; }
+            50% { transform: scale(1.04); opacity: 0.72; }
+        }
+        .animate-pulse-slow {
+            animation: pulseSlow 2.2s infinite ease-in-out;
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.86) translateY(16px); opacity: 0; }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+        .animate-pop-in {
+            animation: popIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes focusGlow {
+            0%, 100% { box-shadow: 0 0 18px rgba(56, 189, 248, 0.55), inset 0 0 10px rgba(255,255,255,0.3); }
+            50% { box-shadow: 0 0 32px rgba(56, 189, 248, 0.95), inset 0 0 16px rgba(255,255,255,0.5); }
+        }
+        .focus-ready-glow {
+            animation: focusGlow 1.5s infinite ease-in-out;
+        }
+        .glass-panel {
+            background: rgba(11, 17, 32, 0.74);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65);
+        }
+    </style>
+</head>
+<body class="relative text-white">
+
+    <!-- Main Game Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Chrono-Focus Radial Vignette Overlay -->
+    <div id="focusVignette" class="fixed inset-0 pointer-events-none opacity-0 transition-opacity duration-300 z-10"
+         style="background: radial-gradient(circle at center, transparent 48%, rgba(14, 165, 233, 0.28) 85%, rgba(2, 132, 199, 0.55) 100%);">
+    </div>
+
+    <!-- Top-Left Biome & Wind Telemetry HUD -->
+    <div id="biomeHud" class="fixed top-5 left-5 z-20 pointer-events-none flex flex-col gap-1.5 opacity-0 transition-opacity duration-300">
+        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/30 backdrop-blur-md border border-white/15 shadow-lg">
+            <span id="biomeDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
+            <span id="biomeName" class="text-xs font-extrabold tracking-widest uppercase text-white">CLOUD HARBOR</span>
+            <span id="floorPill" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/15 text-white/90">0F</span>
+        </div>
+
+        <!-- Dynamic Wind Vane / Hazard Indicator -->
+        <div id="hazardIndicator" class="hidden items-center gap-2 px-3 py-1 rounded-full bg-sky-950/50 backdrop-blur-md border border-sky-400/30 text-[11px] font-bold tracking-wider uppercase text-sky-200 w-fit">
+            <span id="hazardIcon">🌬️</span>
+            <span id="hazardText">CROSSWIND GUSTS</span>
+        </div>
+    </div>
+
+    <!-- Center Top Score, Combo & Milestone Banner -->
+    <div class="fixed top-0 left-0 right-0 pointer-events-none flex flex-col items-center pt-7 sm:pt-9 z-10">
+        <div id="scoreDisplay" class="text-6xl sm:text-7xl font-black tracking-tight drop-shadow-[0_4px_14px_rgba(0,0,0,0.45)] transition-transform duration-150">
+            0
+        </div>
+
+        <!-- Combo Badge -->
+        <div id="comboBadge" class="mt-1.5 px-3.5 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-xs sm:text-sm font-bold tracking-widest uppercase text-amber-200 opacity-0 transform scale-90 transition-all duration-200 shadow-lg">
+            PERFECT x2
+        </div>
+
+        <!-- Milestone / Special Event Toast -->
+        <div id="milestoneToast" class="mt-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-amber-500/80 via-yellow-400/80 to-amber-500/80 backdrop-blur-md border border-yellow-200/70 text-slate-950 text-xs font-black tracking-widest uppercase opacity-0 transform -translate-y-2 transition-all duration-300 shadow-xl">
+            MAGNETIC ANCHOR RESTORED!
+        </div>
+    </div>
+
+    <!-- Top Right Controls (Best Score & Mute Toggle) -->
+    <div class="fixed top-5 right-5 z-30 flex items-center gap-2.5">
+        <div class="pointer-events-none hidden sm:flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-black/30 backdrop-blur-md border border-white/15 text-xs font-semibold tracking-wider text-white/80">
+            <span>BEST</span>
+            <span id="hudBestScore" class="text-white font-black">0</span>
+        </div>
+        <button id="muteBtn" aria-label="Toggle Sound" class="p-3 rounded-full bg-black/30 hover:bg-black/45 active:scale-95 backdrop-blur-md border border-white/15 text-white transition-all cursor-pointer shadow-lg">
+            <svg id="iconSoundOn" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <svg id="iconSoundOff" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 hidden text-rose-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <line x1="23" y1="9" x2="17" y2="15"></line>
+                <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+        </button>
+    </div>
+
+    <!-- Bottom Tactical HUD: Architect Energy Meter & Chrono-Focus Button -->
+    <div id="tacticalHud" class="fixed bottom-6 inset-x-0 z-30 flex flex-col items-center pointer-events-none opacity-0 transition-opacity duration-300 px-4">
+        <div class="pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-slate-950/65 backdrop-blur-xl border border-white/15 shadow-2xl">
+            <!-- 3-Segment Architect Energy Bar -->
+            <div class="flex flex-col gap-1">
+                <div class="flex items-center justify-between text-[10px] font-extrabold tracking-widest uppercase text-sky-300">
+                    <span>ARCHITECT ENERGY</span>
+                    <span id="energyCountText" class="text-white">0/3</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <div id="seg1" class="w-8 sm:w-10 h-2.5 rounded-full bg-white/15 border border-white/10 transition-all duration-200"></div>
+                    <div id="seg2" class="w-8 sm:w-10 h-2.5 rounded-full bg-white/15 border border-white/10 transition-all duration-200"></div>
+                    <div id="seg3" class="w-8 sm:w-10 h-2.5 rounded-full bg-white/15 border border-white/10 transition-all duration-200"></div>
+                </div>
+            </div>
+
+            <!-- Chrono-Focus Trigger Button -->
+            <button id="focusBtn" disabled class="px-4 py-2.5 rounded-xl bg-white/10 text-white/40 border border-white/10 font-black text-xs sm:text-sm tracking-widest uppercase transition-all cursor-not-allowed flex items-center gap-1.5">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="12 6 12 12 16 14"></polyline>
+                </svg>
+                <span id="focusBtnLabel">FOCUS [E]</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Start Screen Overlay -->
+    <div id="startOverlay" class="fixed inset-0 z-20 flex flex-col items-center justify-between py-14 px-6 pointer-events-none transition-opacity duration-300">
+        <div class="mt-14 text-center">
+            <div class="inline-block px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[11px] font-bold tracking-[0.25em] uppercase text-amber-200 mb-2">
+                SKY CITADEL BUILDER
+            </div>
+            <h1 class="text-5xl sm:text-7xl font-black tracking-[0.18em] uppercase text-white drop-shadow-[0_6px_24px_rgba(0,0,0,0.5)]">
+                APEX
+            </h1>
+            <p class="mt-1.5 text-xs sm:text-sm font-semibold tracking-[0.28em] uppercase text-white/80">
+                Architect of the Sky
+            </p>
+        </div>
+
+        <div class="mb-8 flex flex-col items-center text-center animate-pulse-slow">
+            <div class="px-7 py-3.5 rounded-full bg-white/15 backdrop-blur-md border border-white/30 shadow-2xl">
+                <span class="text-sm sm:text-base font-black tracking-widest uppercase text-white">
+                    Tap or Press Space to Ascend
+                </span>
+            </div>
+            <div class="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[11px] font-medium text-white/70 tracking-wider">
+                <span>• 5 Sky Biomes</span>
+                <span>• 3x Perfects = Chrono-Focus [Shift/E]</span>
+                <span>• 5x Streak = Keystone Expansion</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameOverOverlay" class="fixed inset-0 z-20 hidden items-center justify-center p-5 bg-black/35 backdrop-blur-[3px]">
+        <div class="glass-panel w-full max-w-md rounded-3xl p-7 sm:p-8 text-center animate-pop-in">
+            <div id="finalBiomeBadge" class="inline-block px-3.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/35 text-amber-200 text-xs font-extrabold tracking-widest uppercase mb-2">
+                REACHED CLOUD HARBOR
+            </div>
+            <h2 class="text-3xl sm:text-4xl font-black tracking-tight text-white">
+                CITADEL COMPLETE
+            </h2>
+
+            <!-- 4-Card Stats Grid -->
+            <div class="grid grid-cols-2 gap-2.5 my-5">
+                <div class="bg-white/5 border border-white/10 rounded-2xl p-3">
+                    <div class="text-[10px] font-bold tracking-wider uppercase text-white/50">Score</div>
+                    <div id="finalScore" class="text-2xl sm:text-3xl font-black text-white mt-0.5">0</div>
+                </div>
+                <div class="bg-white/5 border border-white/10 rounded-2xl p-3 relative overflow-hidden">
+                    <div id="newBestBadge" class="hidden absolute top-0 inset-x-0 bg-emerald-400 text-[8px] font-black tracking-widest uppercase py-0.5 text-slate-950">
+                        NEW RECORD
+                    </div>
+                    <div class="text-[10px] font-bold tracking-wider uppercase text-white/50">Best Score</div>
+                    <div id="finalBestScore" class="text-2xl sm:text-3xl font-black text-emerald-300 mt-0.5">0</div>
+                </div>
+                <div class="bg-white/5 border border-white/10 rounded-2xl p-3">
+                    <div class="text-[10px] font-bold tracking-wider uppercase text-white/50">Altitude (Max)</div>
+                    <div class="text-xl sm:text-2xl font-black text-sky-300 mt-0.5">
+                        <span id="finalAltitude">0F</span>
+                        <span class="text-xs font-semibold text-white/50"> / <span id="finalMaxAltitude">0F</span></span>
+                    </div>
+                </div>
+                <div class="bg-white/5 border border-white/10 rounded-2xl p-3">
+                    <div class="text-[10px] font-bold tracking-wider uppercase text-white/50">Streak (Best)</div>
+                    <div class="text-xl sm:text-2xl font-black text-amber-300 mt-0.5">
+                        <span id="finalMaxCombo">0x</span>
+                        <span class="text-xs font-semibold text-white/50"> / <span id="finalAllTimeCombo">0x</span></span>
+                    </div>
+                </div>
+            </div>
+
+            <button id="restartBtn" class="w-full py-4 px-6 rounded-2xl bg-white text-slate-950 hover:bg-slate-100 active:scale-[0.98] font-black text-base tracking-wider uppercase shadow-[0_10px_28px_rgba(255,255,255,0.28)] transition-all cursor-pointer">
+                Build Again
+            </button>
+            <div class="mt-3 text-[11px] font-medium text-white/50 tracking-wider uppercase">
+                or press Spacebar
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * WEB AUDIO API PROCEDURAL SOUND ENGINE
+         * Synthesizes harmonic chimes, slice shears, Chrono-Focus pulses & milestones.
+         * ============================================================================
+         */
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = localStorage.getItem('apex_muted') === 'true';
+                this.notes = [
+                    261.63, 293.66, 329.63, 392.00, 440.00,
+                    523.25, 587.33, 659.25, 783.99, 880.00,
+                    1046.50, 1174.66, 1318.51, 1567.98
+                ];
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                localStorage.setItem('apex_muted', this.muted);
+                return this.muted;
+            }
+
+            playPlace(combo, isKeystone = false) {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+
+                if (combo > 0) {
+                    const noteIndex = Math.min(combo - 1, this.notes.length - 1);
+                    const freq = this.notes[noteIndex];
+
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = isKeystone ? 'sine' : 'triangle';
+                    osc.frequency.setValueAtTime(freq, now);
+                    osc.frequency.exponentialRampToValueAtTime(freq * 1.015, now + 0.38);
+
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(0.28, now + 0.015);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.46);
+
+                    // Golden Keystone or 5+ combo shimmer chord
+                    if (combo >= 5 || isKeystone) {
+                        [1.5, 2].forEach((mult, idx) => {
+                            const sub = this.ctx.createOscillator();
+                            const subGain = this.ctx.createGain();
+                            sub.type = 'sine';
+                            sub.frequency.setValueAtTime(freq * mult, now + idx * 0.04);
+                            subGain.gain.setValueAtTime(0.001, now + idx * 0.04);
+                            subGain.gain.linearRampToValueAtTime(0.15, now + idx * 0.04 + 0.02);
+                            subGain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.04 + 0.55);
+
+                            sub.connect(subGain);
+                            subGain.connect(this.ctx.destination);
+                            sub.start(now + idx * 0.04);
+                            sub.stop(now + idx * 0.04 + 0.56);
+                        });
+                    }
+                } else {
+                    // Crisp architectural stone thud + slice shear
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(185, now);
+                    osc.frequency.exponentialRampToValueAtTime(55, now + 0.14);
+
+                    gain.gain.setValueAtTime(0.32, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.16);
+                }
+            }
+
+            playFocusActivate() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+
+                // Deep time-warp sweep
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(440, now);
+                osc.frequency.exponentialRampToValueAtTime(110, now + 0.45);
+
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.linearRampToValueAtTime(0.3, now + 0.04);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.5);
+            }
+
+            playHeartbeat() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+
+                [0, 0.14].forEach((offset, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(idx === 0 ? 78 : 64, now + offset);
+                    osc.frequency.exponentialRampToValueAtTime(38, now + offset + 0.11);
+
+                    gain.gain.setValueAtTime(0.22, now + offset);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.12);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + offset);
+                    osc.stop(now + offset + 0.13);
+                });
+            }
+
+            playMilestone() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const chord = [523.25, 659.25, 783.99, 1046.50];
+                chord.forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + i * 0.055);
+                    gain.gain.setValueAtTime(0.001, now + i * 0.055);
+                    gain.gain.linearRampToValueAtTime(0.16, now + i * 0.055 + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.055 + 0.55);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + i * 0.055);
+                    osc.stop(now + i * 0.055 + 0.56);
+                });
+            }
+
+            playGameOver() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const freqs = [220, 185, 146.83];
+                freqs.forEach((f, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'lowpass';
+                    filter.frequency.setValueAtTime(580, now + idx * 0.09);
+
+                    osc.frequency.setValueAtTime(f, now + idx * 0.09);
+                    osc.frequency.exponentialRampToValueAtTime(f * 0.72, now + idx * 0.09 + 0.35);
+
+                    gain.gain.setValueAtTime(0.001, now + idx * 0.09);
+                    gain.gain.linearRampToValueAtTime(0.14, now + idx * 0.09 + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.09 + 0.38);
+
+                    osc.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + idx * 0.09);
+                    osc.stop(now + idx * 0.09 + 0.4);
+                });
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 5 DISTINCT ATMOSPHERIC BIOMES & ALTITUDE MILESTONES
+         * ============================================================================
+         */
+        const BIOMES = [
+            {
+                id: 0,
+                name: 'CLOUD HARBOR',
+                minFloor: 0,
+                dotColor: '#fb923c',
+                bgTop: [46, 24, 62],
+                bgBot: [194, 82, 76],
+                blockA: [244, 114, 92],  // Warm Terracotta
+                blockB: [251, 176, 88],  // Sunlit Sandstone
+                material: 'stone',
+                windowColor: 'rgba(255, 243, 196, 0.85)',
+                hazardIcon: '',
+                hazardText: ''
+            },
+            {
+                id: 1,
+                name: 'WINDWARD STRATOSPHERE',
+                minFloor: 10,
+                dotColor: '#38bdf8',
+                bgTop: [15, 32, 74],
+                bgBot: [42, 108, 168],
+                blockA: [56, 189, 248],  // Stratosphere Sky Blue
+                blockB: [129, 140, 248], // Twilight Periwinkle
+                material: 'aero',
+                windowColor: 'rgba(224, 242, 254, 0.9)',
+                hazardIcon: '🌬️',
+                hazardText: 'CROSSWIND GUSTS'
+            },
+            {
+                id: 2,
+                name: 'NEON ORBITAL RING',
+                minFloor: 20,
+                dotColor: '#e879f9',
+                bgTop: [22, 14, 58],
+                bgBot: [88, 28, 128],
+                blockA: [232, 121, 249], // Cyber Magenta
+                blockB: [45, 212, 191],  // Holographic Cyan
+                material: 'holo',
+                windowColor: 'rgba(103, 232, 249, 0.95)',
+                hazardIcon: '💠',
+                hazardText: 'PULSE BLOCKS ACTIVE'
+            },
+            {
+                id: 3,
+                name: 'SOLAR CORONA',
+                minFloor: 30,
+                dotColor: '#facc15',
+                bgTop: [54, 24, 18],
+                bgBot: [185, 92, 24],
+                blockA: [250, 204, 21],  // Corona Gold
+                blockB: [249, 115, 22],  // Solar Flare Orange
+                material: 'solar',
+                windowColor: 'rgba(255, 255, 255, 0.95)',
+                hazardIcon: '☀️',
+                hazardText: 'SOLAR ACCELERATION'
+            },
+            {
+                id: 4,
+                name: 'DEEP VOID & STARFORGE',
+                minFloor: 40,
+                dotColor: '#c084fc',
+                bgTop: [7, 9, 24],
+                bgBot: [34, 18, 68],
+                blockA: [168, 85, 247],  // Prismatic Amethyst
+                blockB: [244, 63, 94],   // Starforge Crimson
+                material: 'crystal',
+                windowColor: 'rgba(240, 171, 252, 0.95)',
+                hazardIcon: '✨',
+                hazardText: 'STARFORGE OVERDRIVE'
+            }
+        ];
+
+        function getBiomeForFloor(floor) {
+            if (floor >= 40) return BIOMES[4];
+            if (floor >= 30) return BIOMES[3];
+            if (floor >= 20) return BIOMES[2];
+            if (floor >= 10) return BIOMES[1];
+            return BIOMES[0];
+        }
+
+        function lerp(a, b, t) {
+            return a + (b - a) * t;
+        }
+
+        function lerpRGB(c1, c2, t) {
+            return [
+                Math.round(lerp(c1[0], c2[0], t)),
+                Math.round(lerp(c1[1], c2[1], t)),
+                Math.round(lerp(c1[2], c2[2], t))
+            ];
+        }
+
+        function shadeRGB(rgb, factor) {
+            return `rgb(${Math.min(255, Math.max(0, Math.round(rgb[0] * factor)))}, ${Math.min(255, Math.max(0, Math.round(rgb[1] * factor)))}, ${Math.min(255, Math.max(0, Math.round(rgb[2] * factor)))})`;
+        }
+
+        function getBlockColorForFloor(floor, isKeystone = false) {
+            if (isKeystone) {
+                return [253, 224, 71]; // Radiant Gold Keystone
+            }
+            const biome = getBiomeForFloor(floor);
+            const t = (Math.sin(floor * 0.55) + 1) * 0.5;
+            return lerpRGB(biome.blockA, biome.blockB, t);
+        }
+
+        /**
+         * ============================================================================
+         * CORE GAME ENGINE SETUP & STATE
+         * ============================================================================
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const sound = new SoundEngine();
+
+        // UI Elements
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const comboBadge = document.getElementById('comboBadge');
+        const milestoneToast = document.getElementById('milestoneToast');
+        const hudBestScore = document.getElementById('hudBestScore');
+        const biomeHud = document.getElementById('biomeHud');
+        const biomeDot = document.getElementById('biomeDot');
+        const biomeNameEl = document.getElementById('biomeName');
+        const floorPill = document.getElementById('floorPill');
+        const hazardIndicator = document.getElementById('hazardIndicator');
+        const hazardIcon = document.getElementById('hazardIcon');
+        const hazardText = document.getElementById('hazardText');
+
+        const tacticalHud = document.getElementById('tacticalHud');
+        const energyCountText = document.getElementById('energyCountText');
+        const segEls = [document.getElementById('seg1'), document.getElementById('seg2'), document.getElementById('seg3')];
+        const focusBtn = document.getElementById('focusBtn');
+        const focusBtnLabel = document.getElementById('focusBtnLabel');
+        const focusVignette = document.getElementById('focusVignette');
+
+        const startOverlay = document.getElementById('startOverlay');
+        const gameOverOverlay = document.getElementById('gameOverOverlay');
+        const finalBiomeBadge = document.getElementById('finalBiomeBadge');
+        const finalScoreEl = document.getElementById('finalScore');
+        const finalBestScoreEl = document.getElementById('finalBestScore');
+        const finalAltitudeEl = document.getElementById('finalAltitude');
+        const finalMaxAltitudeEl = document.getElementById('finalMaxAltitude');
+        const finalMaxComboEl = document.getElementById('finalMaxCombo');
+        const finalAllTimeComboEl = document.getElementById('finalAllTimeCombo');
+        const newBestBadge = document.getElementById('newBestBadge');
+        const restartBtn = document.getElementById('restartBtn');
+        const muteBtn = document.getElementById('muteBtn');
+        const iconSoundOn = document.getElementById('iconSoundOn');
+        const iconSoundOff = document.getElementById('iconSoundOff');
+
+        // Constants
+        const INITIAL_SIZE = 210;
+        const BLOCK_HEIGHT = 28;
+        const SWING_LIMIT = 275;
+        const PERFECT_TOLERANCE = 9.5;
+        const EXPAND_COMBO_THRESHOLD = 5;
+        const EXPAND_AMOUNT = 16;
+        const MAX_ENERGY = 3;
+        const FOCUS_DURATION = 3.0; // seconds
+
+        // Persistent Records
+        let bestScore = parseInt(localStorage.getItem('apex_best_score') || '0', 10);
+        let maxAltitudeRecord = parseInt(localStorage.getItem('apex_max_altitude') || '0', 10);
+        let bestComboRecord = parseInt(localStorage.getItem('apex_best_combo') || '0', 10);
+
+        // Runtime State
+        let state = 'START'; // 'START' | 'PLAYING' | 'GAMEOVER'
+        let stack = [];
+        let overhangs = [];
+        let shockwaves = [];
+        let particles = [];
+        let windStreaks = [];
+        let clouds = [];
+        let stars = [];
+        let activeBlock = null;
+
+        let score = 0;
+        let floorsBuilt = 0;
+        let combo = 0;
+        let runMaxCombo = 0;
+        let currentBiomeId = 0;
+        let windDirection = 1; // +1 or -1 in Stratosphere
+
+        // Tactical Chrono-Focus State
+        let architectEnergy = 0;
+        let focusTimer = 0;
+        let heartbeatAccumulator = 0;
+
+        // Camera & Visual Smoothing
+        let cameraY = 0;
+        let targetCameraY = 0;
+        let cameraZoom = 1;
+        let targetCameraZoom = 1;
+        let currentBgTop = [...BIOMES[0].bgTop];
+        let currentBgBot = [...BIOMES[0].bgBot];
+        let shakeIntensity = 0;
+        let toastTimeout = null;
+
+        // Initialize Mute UI & Records
+        function updateMuteUI() {
+            if (sound.muted) {
+                iconSoundOn.classList.add('hidden');
+                iconSoundOff.classList.remove('hidden');
+            } else {
+                iconSoundOn.classList.remove('hidden');
+                iconSoundOff.classList.add('hidden');
+            }
+        }
+        updateMuteUI();
+        hudBestScore.textContent = bestScore;
+
+        // Canvas DPI Scaling
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        function resizeCanvas() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        /**
+         * Populate Parallax Atmospheric Elements (Clouds, Stars, Wind Streaks)
+         */
+        function initAtmosphere() {
+            clouds = [];
+            for (let i = 0; i < 8; i++) {
+                clouds.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height * 0.8,
+                    w: 90 + Math.random() * 140,
+                    h: 24 + Math.random() * 20,
+                    speed: 8 + Math.random() * 14,
+                    alpha: 0.08 + Math.random() * 0.12
+                });
+            }
+
+            stars = [];
+            for (let i = 0; i < 75; i++) {
+                stars.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    r: 0.8 + Math.random() * 2.1,
+                    twinkleOffset: Math.random() * Math.PI * 2,
+                    parallax: 0.04 + Math.random() * 0.12
+                });
+            }
+
+            windStreaks = [];
+            for (let i = 0; i < 22; i++) {
+                windStreaks.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    len: 45 + Math.random() * 95,
+                    speed: 380 + Math.random() * 320,
+                    alpha: 0.12 + Math.random() * 0.22
+                });
+            }
+        }
+        initAtmosphere();
+
+        /**
+         * Isometric Projection Helper
+         */
+        const ISO_COS = Math.cos(Math.PI / 6);
+        const ISO_SIN = Math.sin(Math.PI / 6);
+
+        function projectIso(x, y, z) {
+            return {
+                x: (x - z) * ISO_COS,
+                y: (x + z) * ISO_SIN - y
+            };
+        }
+
+        /**
+         * ============================================================================
+         * ARCHITECTURAL 3D ISOMETRIC RENDERER
+         * Draws blocks with directional shading, glowing citadel windows, corner trims,
+         * holographic scanlines, or crystalline facets depending on biome & Keystone status.
+         * ============================================================================
+         */
+        function drawIsoBox(box, alpha = 1, isPlaced = false) {
+            const {
+                x, y, z, w, d, h, rgb,
+                rotX = 0, rotZ = 0,
+                material = 'stone',
+                isKeystone = false,
+                windowMask = 0,
+                windowColor = 'rgba(255, 243, 196, 0.85)'
+            } = box;
+
+            ctx.save();
+            ctx.globalAlpha = alpha;
+
+            if (rotX !== 0 || rotZ !== 0) {
+                const center = projectIso(x, y + h / 2, z);
+                ctx.translate(center.x, center.y);
+                ctx.rotate(rotX + rotZ);
+                ctx.translate(-center.x, -center.y);
+            }
+
+            const hw = w / 2;
+            const hd = d / 2;
+
+            // Top 4 corners
+            const tFL = projectIso(x - hw, y + h, z + hd);
+            const tFR = projectIso(x + hw, y + h, z + hd);
+            const tBR = projectIso(x + hw, y + h, z - hd);
+            const tBL = projectIso(x - hw, y + h, z - hd);
+
+            // Bottom 3 visible corners
+            const bFL = projectIso(x - hw, y, z + hd);
+            const bFR = projectIso(x + hw, y, z + hd);
+            const bBR = projectIso(x + hw, y, z - hd);
+
+            const topColor   = shadeRGB(rgb, isKeystone ? 1.18 : 1.08);
+            const leftColor  = shadeRGB(rgb, isKeystone ? 0.92 : 0.83);
+            const rightColor = shadeRGB(rgb, isKeystone ? 0.74 : 0.62);
+
+            // 1. Front-Left Face
+            ctx.beginPath();
+            ctx.moveTo(tFL.x, tFL.y);
+            ctx.lineTo(tFR.x, tFR.y);
+            ctx.lineTo(bFR.x, bFR.y);
+            ctx.lineTo(bFL.x, bFL.y);
+            ctx.closePath();
+            ctx.fillStyle = leftColor;
+            ctx.fill();
+
+            // 2. Front-Right Face
+            ctx.beginPath();
+            ctx.moveTo(tFR.x, tFR.y);
+            ctx.lineTo(tBR.x, tBR.y);
+            ctx.lineTo(bBR.x, bBR.y);
+            ctx.lineTo(bFR.x, bFR.y);
+            ctx.closePath();
+            ctx.fillStyle = rightColor;
+            ctx.fill();
+
+            // 3. Top Face
+            ctx.beginPath();
+            ctx.moveTo(tBL.x, tBL.y);
+            ctx.lineTo(tBR.x, tBR.y);
+            ctx.lineTo(tFR.x, tFR.y);
+            ctx.lineTo(tFL.x, tFL.y);
+            ctx.closePath();
+            ctx.fillStyle = topColor;
+            ctx.fill();
+
+            // 4. Architectural Details on Placed Citadel Floors
+            if (isPlaced && h >= 20) {
+                // Illuminated Citadel Windows along Front-Left Face (along X axis)
+                if (w > 46) {
+                    const numWinL = Math.min(5, Math.floor(w / 34));
+                    for (let i = 0; i < numWinL; i++) {
+                        // Deterministic bit check so windows stay fixed per floor
+                        if (((windowMask >> i) & 1) === 0 && !isKeystone) continue;
+                        const frac = (i + 1) / (numWinL + 1);
+                        const wx = lerp(x - hw, x + hw, frac);
+                        const winW = 6;
+                        const winH = 8;
+                        const wy = y + h * 0.36;
+
+                        const p1 = projectIso(wx - winW / 2, wy + winH, z + hd + 0.2);
+                        const p2 = projectIso(wx + winW / 2, wy + winH, z + hd + 0.2);
+                        const p3 = projectIso(wx + winW / 2, wy, z + hd + 0.2);
+                        const p4 = projectIso(wx - winW / 2, wy, z + hd + 0.2);
+
+                        ctx.beginPath();
+                        ctx.moveTo(p1.x, p1.y);
+                        ctx.lineTo(p2.x, p2.y);
+                        ctx.lineTo(p3.x, p3.y);
+                        ctx.lineTo(p4.x, p4.y);
+                        ctx.closePath();
+                        ctx.fillStyle = isKeystone ? '#ffffff' : windowColor;
+                        ctx.fill();
+                    }
+                }
+
+                // Illuminated Citadel Windows along Front-Right Face (along Z axis)
+                if (d > 46) {
+                    const numWinR = Math.min(5, Math.floor(d / 34));
+                    for (let i = 0; i < numWinR; i++) {
+                        if (((windowMask >> (i + 5)) & 1) === 0 && !isKeystone) continue;
+                        const frac = (i + 1) / (numWinR + 1);
+                        const wz = lerp(z - hd, z + hd, frac);
+                        const winD = 6;
+                        const winH = 8;
+                        const wy = y + h * 0.36;
+
+                        const p1 = projectIso(x + hw + 0.2, wy + winH, wz - winD / 2);
+                        const p2 = projectIso(x + hw + 0.2, wy + winH, wz + winD / 2);
+                        const p3 = projectIso(x + hw + 0.2, wy, wz + winD / 2);
+                        const p4 = projectIso(x + hw + 0.2, wy, wz - winD / 2);
+
+                        ctx.beginPath();
+                        ctx.moveTo(p1.x, p1.y);
+                        ctx.lineTo(p2.x, p2.y);
+                        ctx.lineTo(p3.x, p3.y);
+                        ctx.lineTo(p4.x, p4.y);
+                        ctx.closePath();
+                        ctx.fillStyle = isKeystone ? 'rgba(255,255,255,0.85)' : windowColor;
+                        ctx.fill();
+                    }
+                }
+
+                // Vertical Corner Buttress Trim on front-most spine
+                ctx.beginPath();
+                ctx.moveTo(tFR.x, tFR.y);
+                ctx.lineTo(bFR.x, bFR.y);
+                ctx.strokeStyle = isKeystone
+                    ? 'rgba(255, 255, 255, 0.85)'
+                    : 'rgba(255, 255, 255, 0.22)';
+                ctx.lineWidth = isKeystone ? 2.2 : 1.3;
+                ctx.stroke();
+            }
+
+            // 5. Biome-specific Material Accents (Holographic / Crystalline inner bevel)
+            if (material === 'holo' || material === 'crystal' || isKeystone) {
+                const inset = 0.82;
+                const iFL = projectIso(x - hw * inset, y + h + 0.3, z + hd * inset);
+                const iFR = projectIso(x + hw * inset, y + h + 0.3, z + hd * inset);
+                const iBR = projectIso(x + hw * inset, y + h + 0.3, z - hd * inset);
+                const iBL = projectIso(x - hw * inset, y + h + 0.3, z - hd * inset);
+
+                ctx.beginPath();
+                ctx.moveTo(iBL.x, iBL.y);
+                ctx.lineTo(iBR.x, iBR.y);
+                ctx.lineTo(iFR.x, iFR.y);
+                ctx.lineTo(iFL.x, iFL.y);
+                ctx.closePath();
+                ctx.strokeStyle = isKeystone
+                    ? 'rgba(255, 255, 255, 0.8)'
+                    : 'rgba(255, 255, 255, 0.35)';
+                ctx.lineWidth = 1.2;
+                ctx.stroke();
+            }
+
+            // 6. Crisp Specular Edge Highlight
+            ctx.beginPath();
+            ctx.moveTo(tFL.x, tFL.y);
+            ctx.lineTo(tFR.x, tFR.y);
+            ctx.lineTo(tBR.x, tBR.y);
+            ctx.strokeStyle = isKeystone ? 'rgba(255, 255, 255, 0.9)' : 'rgba(255, 255, 255, 0.3)';
+            ctx.lineWidth = isKeystone ? 1.8 : 1.2;
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        /**
+         * Renders Altitude Milestone Beacons floating in the background sky
+         */
+        function drawAltitudeBeacons() {
+            const milestones = [
+                { floor: 10, label: '10F • WINDWARD STRATOSPHERE' },
+                { floor: 20, label: '20F • NEON ORBITAL RING' },
+                { floor: 30, label: '30F • SOLAR CORONA [ANCHOR]' },
+                { floor: 40, label: '40F • DEEP VOID & STARFORGE' },
+                { floor: 50, label: '50F • ZENITH ARCHITECT' }
+            ];
+
+            ctx.save();
+            ctx.font = '700 11px "Outfit", sans-serif';
+            ctx.textAlign = 'right';
+
+            for (const m of milestones) {
+                const worldY = m.floor * BLOCK_HEIGHT;
+                const pLeft = projectIso(-320, worldY, 0);
+                const pRight = projectIso(320, worldY, 0);
+
+                ctx.beginPath();
+                ctx.setLineDash([5, 7]);
+                ctx.moveTo(pLeft.x, pLeft.y);
+                ctx.lineTo(pRight.x, pRight.y);
+                ctx.strokeStyle = floorsBuilt >= m.floor
+                    ? 'rgba(253, 224, 71, 0.32)'
+                    : 'rgba(255, 255, 255, 0.14)';
+                ctx.lineWidth = 1.2;
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = floorsBuilt >= m.floor
+                    ? 'rgba(253, 224, 71, 0.78)'
+                    : 'rgba(255, 255, 255, 0.42)';
+                ctx.fillText(m.label, pRight.x, pRight.y - 6);
+            }
+            ctx.restore();
+        }
+
+        /**
+         * Renders Expanding Shockwave Ring on Perfect Drop
+         */
+        function drawShockwave(sw) {
+            const { x, y, z, w, d, expand, alpha, isSuper } = sw;
+            const hw = w / 2 + expand;
+            const hd = d / 2 + expand;
+
+            const p1 = projectIso(x - hw, y, z - hd);
+            const p2 = projectIso(x + hw, y, z - hd);
+            const p3 = projectIso(x + hw, y, z + hd);
+            const p4 = projectIso(x - hw, y, z + hd);
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.lineTo(p3.x, p3.y);
+            ctx.lineTo(p4.x, p4.y);
+            ctx.closePath();
+
+            ctx.strokeStyle = isSuper
+                ? `rgba(253, 224, 71, ${alpha})`
+                : `rgba(255, 255, 255, ${alpha})`;
+            ctx.lineWidth = isSuper ? 4.2 : 2.5;
+            ctx.stroke();
+
+            if (isSuper) {
+                ctx.fillStyle = `rgba(254, 240, 138, ${alpha * 0.25})`;
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+
+        /**
+         * ============================================================================
+         * GAME LIFECYCLE & MECHANICS
+         * ============================================================================
+         */
+        function showMilestoneToast(text) {
+            milestoneToast.textContent = text;
+            milestoneToast.classList.remove('opacity-0', '-translate-y-2');
+            milestoneToast.classList.add('opacity-100', 'translate-y-0');
+
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                milestoneToast.classList.add('opacity-0', '-translate-y-2');
+                milestoneToast.classList.remove('opacity-100', 'translate-y-0');
+            }, 2400);
+        }
+
+        function updateBiomeHUD() {
+            const biome = getBiomeForFloor(floorsBuilt);
+            biomeNameEl.textContent = biome.name;
+            floorPill.textContent = `${floorsBuilt}F`;
+            biomeDot.style.backgroundColor = biome.dotColor;
+            biomeDot.style.boxShadow = `0 0 10px ${biome.dotColor}`;
+
+            if (biome.hazardText) {
+                hazardIndicator.classList.remove('hidden');
+                hazardIndicator.classList.add('flex');
+                hazardIcon.textContent = biome.hazardIcon;
+                if (biome.id === 1) {
+                    const arrow = windDirection > 0 ? '→' : '←';
+                    hazardText.textContent = `CROSSWIND ${arrow}`;
+                } else {
+                    hazardText.textContent = biome.hazardText;
+                }
+            } else {
+                hazardIndicator.classList.add('hidden');
+                hazardIndicator.classList.remove('flex');
+            }
+
+            // Trigger Biome Transition Celebration
+            if (biome.id !== currentBiomeId && floorsBuilt > 0) {
+                currentBiomeId = biome.id;
+                sound.playMilestone();
+
+                // Special 30F Solar Corona Magnetic Anchor Reward!
+                if (floorsBuilt === 30 && stack.length > 0) {
+                    const top = stack[stack.length - 1];
+                    const restoredW = Math.min(INITIAL_SIZE, Math.max(top.w, INITIAL_SIZE * 0.85));
+                    const restoredD = Math.min(INITIAL_SIZE, Math.max(top.d, INITIAL_SIZE * 0.85));
+                    top.w = restoredW;
+                    top.d = restoredD;
+                    top.x *= 0.4;
+                    top.z *= 0.4;
+                    spawnParticles(top.x, top.y + BLOCK_HEIGHT, top.z, [253, 224, 71], 36);
+                    showMilestoneToast('30F MAGNETIC ANCHOR // FOUNDATION RESTORED!');
+                } else {
+                    showMilestoneToast(`ENTERING ${biome.name}`);
+                }
+            }
+        }
+
+        function updateEnergyHUD() {
+            energyCountText.textContent = `${architectEnergy}/${MAX_ENERGY}`;
+            for (let i = 0; i < MAX_ENERGY; i++) {
+                if (i < architectEnergy || focusTimer > 0) {
+                    segEls[i].classList.remove('bg-white/15', 'border-white/10');
+                    segEls[i].classList.add('bg-sky-400', 'border-sky-200', 'shadow-[0_0_10px_#38bdf8]');
+                } else {
+                    segEls[i].classList.add('bg-white/15', 'border-white/10');
+                    segEls[i].classList.remove('bg-sky-400', 'border-sky-200', 'shadow-[0_0_10px_#38bdf8]');
+                }
+            }
+
+            if (focusTimer > 0) {
+                focusBtn.disabled = true;
+                focusBtn.className = 'px-4 py-2.5 rounded-xl bg-sky-400 text-slate-950 border border-sky-200 font-black text-xs sm:text-sm tracking-widest uppercase transition-all flex items-center gap-1.5 shadow-[0_0_20px_rgba(56,189,248,0.8)]';
+                focusBtnLabel.textContent = `ACTIVE ${focusTimer.toFixed(1)}s`;
+                focusVignette.classList.remove('opacity-0');
+                focusVignette.classList.add('opacity-100');
+            } else if (architectEnergy >= MAX_ENERGY) {
+                focusBtn.disabled = false;
+                focusBtn.className = 'px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-400 to-cyan-300 text-slate-950 hover:brightness-110 active:scale-95 border border-white font-black text-xs sm:text-sm tracking-widest uppercase transition-all cursor-pointer flex items-center gap-1.5 focus-ready-glow';
+                focusBtnLabel.textContent = 'FOCUS [E]';
+                focusVignette.classList.add('opacity-0');
+                focusVignette.classList.remove('opacity-100');
+            } else {
+                focusBtn.disabled = true;
+                focusBtn.className = 'px-4 py-2.5 rounded-xl bg-white/10 text-white/40 border border-white/10 font-black text-xs sm:text-sm tracking-widest uppercase transition-all cursor-not-allowed flex items-center gap-1.5';
+                focusBtnLabel.textContent = 'FOCUS [E]';
+                focusVignette.classList.add('opacity-0');
+                focusVignette.classList.remove('opacity-100');
+            }
+        }
+
+        function activateChronoFocus() {
+            if (state !== 'PLAYING') return;
+            if (architectEnergy < MAX_ENERGY || focusTimer > 0) return;
+
+            architectEnergy = 0;
+            focusTimer = FOCUS_DURATION;
+            heartbeatAccumulator = 0;
+            sound.playFocusActivate();
+            sound.playHeartbeat();
+            updateEnergyHUD();
+        }
+
+        function initGame(autoStart = false) {
+            stack = [];
+            overhangs = [];
+            shockwaves = [];
+            particles = [];
+            score = 0;
+            floorsBuilt = 0;
+            combo = 0;
+            runMaxCombo = 0;
+            currentBiomeId = 0;
+            windDirection = 1;
+            architectEnergy = 0;
+            focusTimer = 0;
+            shakeIntensity = 0;
+
+            updateScoreUI();
+            updateComboUI();
+            updateEnergyHUD();
+            updateBiomeHUD();
+
+            // Foundational Sky-Citadel Pedestal
+            const baseBiome = BIOMES[0];
+            const baseDepth = 230;
+            stack.push({
+                x: 0,
+                y: -baseDepth,
+                z: 0,
+                w: INITIAL_SIZE,
+                d: INITIAL_SIZE,
+                h: baseDepth,
+                rgb: baseBiome.blockA,
+                material: baseBiome.material,
+                windowMask: 0,
+                windowColor: baseBiome.windowColor
+            });
+
+            // Initial Ground Floor Block (0F)
+            stack.push({
+                x: 0,
+                y: 0,
+                z: 0,
+                w: INITIAL_SIZE,
+                d: INITIAL_SIZE,
+                h: BLOCK_HEIGHT,
+                rgb: getBlockColorForFloor(0),
+                material: baseBiome.material,
+                windowMask: 0b1011011011,
+                windowColor: baseBiome.windowColor
+            });
+
+            targetCameraY = 0;
+            cameraY = 0;
+            targetCameraZoom = getResponsiveBaseZoom();
+            cameraZoom = targetCameraZoom;
+
+            if (autoStart) {
+                state = 'PLAYING';
+                startOverlay.classList.add('opacity-0');
+                biomeHud.classList.remove('opacity-0');
+                tacticalHud.classList.remove('opacity-0');
+                gameOverOverlay.classList.add('hidden');
+                gameOverOverlay.classList.remove('flex');
+                spawnNextBlock();
+            } else {
+                state = 'START';
+                startOverlay.classList.remove('opacity-0');
+                biomeHud.classList.add('opacity-0');
+                tacticalHud.classList.add('opacity-0');
+                gameOverOverlay.classList.add('hidden');
+                gameOverOverlay.classList.remove('flex');
+                activeBlock = null;
+            }
+        }
+
+        function getResponsiveBaseZoom() {
+            return Math.min(1.05, Math.max(0.62, width / 560));
+        }
+
+        /**
+         * Spawns the next sliding block with Biome-specific traits
+         */
+        function spawnNextBlock() {
+            const topBlock = stack[stack.length - 1];
+            const nextFloor = floorsBuilt + 1;
+            const biome = getBiomeForFloor(nextFloor);
+            const axis = nextFloor % 2 === 1 ? 'x' : 'z';
+            const direction = Math.random() > 0.5 ? 1 : -1;
+
+            // Flip crosswind direction every 3 floors in Stratosphere
+            if (biome.id === 1 && nextFloor % 3 === 0) {
+                windDirection *= -1;
+            }
+
+            // Golden Keystone Block spawns when player holds a 5+ Perfect Streak!
+            const isKeystone = combo >= EXPAND_COMBO_THRESHOLD;
+
+            // Orbital Ring (20F+): Every 3rd block gently breathes/oscillates in size
+            const isPulseBlock = biome.id >= 2 && !isKeystone && (nextFloor % 3 === 0);
+
+            // Progressive speed curve (Solar Corona adds extra velocity)
+            const baseSpeed = 235;
+            const speedBonus = Math.min(340, nextFloor * 7.2) + (biome.id >= 3 ? 45 : 0);
+            const speed = (baseSpeed + speedBonus) * direction;
+
+            activeBlock = {
+                x: axis === 'x' ? -direction * SWING_LIMIT : topBlock.x,
+                y: topBlock.y + BLOCK_HEIGHT,
+                z: axis === 'z' ? -direction * SWING_LIMIT : topBlock.z,
+                baseW: topBlock.w,
+                baseD: topBlock.d,
+                w: topBlock.w,
+                d: topBlock.d,
+                h: BLOCK_HEIGHT,
+                rgb: getBlockColorForFloor(nextFloor, isKeystone),
+                material: biome.material,
+                windowColor: biome.windowColor,
+                windowMask: Math.floor(Math.random() * 1024),
+                axis: axis,
+                speed: speed,
+                isKeystone: isKeystone,
+                isPulseBlock: isPulseBlock,
+                pulsePhase: 0
+            };
+
+            targetCameraY = activeBlock.y;
+        }
+
+        /**
+         * Spawns celebratory or cut-seam spark particles
+         */
+        function spawnParticles(x, y, z, colorRGB, count = 20) {
+            for (let i = 0; i < count; i++) {
+                const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+                const speed = 55 + Math.random() * 145;
+                particles.push({
+                    x: x + (Math.random() - 0.5) * 35,
+                    y: y,
+                    z: z + (Math.random() - 0.5) * 35,
+                    vx: Math.cos(angle) * speed,
+                    vy: 85 + Math.random() * 165,
+                    vz: Math.sin(angle) * speed,
+                    size: 2.8 + Math.random() * 3.8,
+                    alpha: 1,
+                    rgb: Math.random() > 0.35 ? [255, 255, 255] : colorRGB
+                });
+            }
+        }
+
+        /**
+         * Core Block Placement, Slicing & Streak Logic
+         */
+        function dropBlock() {
+            if (state === 'START') {
+                initGame(true);
+                return;
+            }
+            if (state !== 'PLAYING' || !activeBlock) return;
+
+            const topBlock = stack[stack.length - 1];
+            const axis = activeBlock.axis;
+            const delta = activeBlock[axis] - topBlock[axis];
+            const absDelta = Math.abs(delta);
+            const size = axis === 'x' ? activeBlock.w : activeBlock.d;
+
+            // 1. Complete Miss -> Citadel Collapse
+            if (absDelta >= size) {
+                overhangs.push({
+                    x: activeBlock.x,
+                    y: activeBlock.y,
+                    z: activeBlock.z,
+                    w: activeBlock.w,
+                    d: activeBlock.d,
+                    h: activeBlock.h,
+                    rgb: activeBlock.rgb,
+                    material: activeBlock.material,
+                    vx: axis === 'x' ? Math.sign(delta) * 48 : 0,
+                    vy: 0,
+                    vz: axis === 'z' ? Math.sign(delta) * 48 : 0,
+                    rotX: 0,
+                    rotZ: 0,
+                    vRot: (axis === 'x' ? -1 : 1) * Math.sign(delta) * 1.7,
+                    alpha: 1
+                });
+                activeBlock = null;
+                triggerGameOver();
+                return;
+            }
+
+            let pointsEarned = activeBlock.isKeystone ? 3 : 1;
+
+            // 2. Perfect Drop Alignment
+            if (absDelta <= PERFECT_TOLERANCE) {
+                combo++;
+                if (combo > runMaxCombo) runMaxCombo = combo;
+
+                // Charge Architect Energy for Chrono-Focus
+                if (architectEnergy < MAX_ENERGY && focusTimer <= 0) {
+                    architectEnergy++;
+                    updateEnergyHUD();
+                }
+
+                // Snap cleanly to stack
+                activeBlock.x = topBlock.x;
+                activeBlock.z = topBlock.z;
+
+                let isSuperCombo = false;
+
+                // 5x Streak Overdrive Expansion
+                if (combo >= EXPAND_COMBO_THRESHOLD) {
+                    isSuperCombo = true;
+                    const oldW = activeBlock.w;
+                    const oldD = activeBlock.d;
+                    activeBlock.w = Math.min(INITIAL_SIZE, activeBlock.w + EXPAND_AMOUNT);
+                    activeBlock.d = Math.min(INITIAL_SIZE, activeBlock.d + EXPAND_AMOUNT);
+
+                    if (activeBlock.w > oldW) activeBlock.x *= 0.82;
+                    if (activeBlock.d > oldD) activeBlock.z *= 0.82;
+
+                    spawnParticles(
+                        activeBlock.x,
+                        activeBlock.y + BLOCK_HEIGHT,
+                        activeBlock.z,
+                        [253, 224, 71],
+                        28
+                    );
+                }
+
+                if (activeBlock.isKeystone) {
+                    showMilestoneToast('GOLDEN KEYSTONE // +3 SCORE!');
+                }
+
+                shockwaves.push({
+                    x: activeBlock.x,
+                    y: activeBlock.y + BLOCK_HEIGHT,
+                    z: activeBlock.z,
+                    w: activeBlock.w,
+                    d: activeBlock.d,
+                    expand: 0,
+                    alpha: 0.95,
+                    isSuper: isSuperCombo || activeBlock.isKeystone
+                });
+
+                sound.playPlace(combo, activeBlock.isKeystone);
+            } else {
+                // 3. Partial Overlap -> Shear Overhanging Slice
+                combo = 0;
+                const overlap = size - absDelta;
+                const overhangSize = absDelta;
+
+                if (axis === 'x') {
+                    activeBlock.w = overlap;
+                    activeBlock.x = topBlock.x + delta / 2;
+                } else {
+                    activeBlock.d = overlap;
+                    activeBlock.z = topBlock.z + delta / 2;
+                }
+
+                const overhangCenterOffset = (overlap / 2 + overhangSize / 2) * Math.sign(delta);
+                const ohX = axis === 'x' ? activeBlock.x + overhangCenterOffset : activeBlock.x;
+                const ohZ = axis === 'z' ? activeBlock.z + overhangCenterOffset : activeBlock.z;
+
+                overhangs.push({
+                    x: ohX,
+                    y: activeBlock.y,
+                    z: ohZ,
+                    w: axis === 'x' ? overhangSize : activeBlock.w,
+                    d: axis === 'z' ? overhangSize : activeBlock.d,
+                    h: activeBlock.h,
+                    rgb: activeBlock.rgb,
+                    material: activeBlock.material,
+                    vx: axis === 'x' ? Math.sign(delta) * 38 : 0,
+                    vy: 16,
+                    vz: axis === 'z' ? Math.sign(delta) * 38 : 0,
+                    rotX: 0,
+                    rotZ: 0,
+                    vRot: (axis === 'x' ? -1 : 1) * Math.sign(delta) * 2.2,
+                    alpha: 1
+                });
+
+                // Spark burst along cut seam
+                spawnParticles(
+                    axis === 'x' ? activeBlock.x + (overlap / 2) * Math.sign(delta) : activeBlock.x,
+                    activeBlock.y + BLOCK_HEIGHT * 0.5,
+                    axis === 'z' ? activeBlock.z + (overlap / 2) * Math.sign(delta) : activeBlock.z,
+                    activeBlock.rgb,
+                    10
+                );
+
+                shakeIntensity = 4.5;
+                sound.playPlace(0, false);
+            }
+
+            // Commit floor to citadel stack
+            stack.push({
+                x: activeBlock.x,
+                y: activeBlock.y,
+                z: activeBlock.z,
+                w: activeBlock.w,
+                d: activeBlock.d,
+                h: activeBlock.h,
+                rgb: activeBlock.rgb,
+                material: activeBlock.material,
+                isKeystone: activeBlock.isKeystone,
+                windowMask: activeBlock.windowMask,
+                windowColor: activeBlock.windowColor
+            });
+
+            floorsBuilt++;
+            score += pointsEarned;
+
+            updateScoreUI();
+            updateComboUI();
+            updateBiomeHUD();
+            spawnNextBlock();
+        }
+
+        function triggerGameOver() {
+            state = 'GAMEOVER';
+            focusTimer = 0;
+            updateEnergyHUD();
+            shakeIntensity = 9.5;
+            sound.playGameOver();
+
+            let isNewBest = false;
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('apex_best_score', bestScore);
+                hudBestScore.textContent = bestScore;
+                isNewBest = true;
+            }
+            if (floorsBuilt > maxAltitudeRecord) {
+                maxAltitudeRecord = floorsBuilt;
+                localStorage.setItem('apex_max_altitude', maxAltitudeRecord);
+            }
+            if (runMaxCombo > bestComboRecord) {
+                bestComboRecord = runMaxCombo;
+                localStorage.setItem('apex_best_combo', bestComboRecord);
+            }
+
+            // Zoom out smoothly to frame the entire sky-citadel
+            const towerHeight = Math.max(190, floorsBuilt * BLOCK_HEIGHT + 170);
+            const desiredFitZoom = (height * 0.62) / towerHeight;
+            targetCameraZoom = Math.max(0.22, Math.min(getResponsiveBaseZoom() * 0.92, desiredFitZoom));
+            targetCameraY = (floorsBuilt * BLOCK_HEIGHT) * 0.45;
+
+            setTimeout(() => {
+                if (state !== 'GAMEOVER') return;
+                const finalBiome = getBiomeForFloor(floorsBuilt);
+                finalBiomeBadge.textContent = `REACHED ${finalBiome.name}`;
+                finalScoreEl.textContent = score;
+                finalBestScoreEl.textContent = bestScore;
+                finalAltitudeEl.textContent = `${floorsBuilt}F`;
+                finalMaxAltitudeEl.textContent = `${maxAltitudeRecord}F`;
+                finalMaxComboEl.textContent = `${runMaxCombo}x`;
+                finalAllTimeComboEl.textContent = `${bestComboRecord}x`;
+
+                if (isNewBest && score > 0) {
+                    newBestBadge.classList.remove('hidden');
+                } else {
+                    newBestBadge.classList.add('hidden');
+                }
+
+                biomeHud.classList.add('opacity-0');
+                tacticalHud.classList.add('opacity-0');
+                gameOverOverlay.classList.remove('hidden');
+                gameOverOverlay.classList.add('flex');
+            }, 440);
+        }
+
+        function updateScoreUI() {
+            scoreDisplay.textContent = score;
+            scoreDisplay.style.transform = 'scale(1.15)';
+            setTimeout(() => {
+                scoreDisplay.style.transform = 'scale(1)';
+            }, 110);
+        }
+
+        function updateComboUI() {
+            if (combo >= 2) {
+                comboBadge.textContent = combo >= EXPAND_COMBO_THRESHOLD
+                    ? `OVERDRIVE KEYSTONE // x${combo}`
+                    : `PERFECT x${combo}`;
+                comboBadge.classList.remove('opacity-0', 'scale-90');
+                comboBadge.classList.add('opacity-100', 'scale-100');
+                if (combo >= EXPAND_COMBO_THRESHOLD) {
+                    comboBadge.classList.add('bg-amber-400/25', 'border-amber-300/60', 'text-amber-200');
+                } else {
+                    comboBadge.classList.remove('bg-amber-400/25', 'border-amber-300/60', 'text-amber-200');
+                }
+            } else {
+                comboBadge.classList.add('opacity-0', 'scale-90');
+                comboBadge.classList.remove('opacity-100', 'scale-100');
+            }
+        }
+
+        /**
+         * ============================================================================
+         * MAIN SIMULATION & 60FPS RENDER LOOP
+         * ============================================================================
+         */
+        let lastTime = performance.now();
+
+        function update(dt) {
+            // Smooth Sky Palette Transition based on current Biome
+            const targetBiome = getBiomeForFloor(floorsBuilt);
+            currentBgTop = lerpRGB(currentBgTop, targetBiome.bgTop, dt * 1.8);
+            currentBgBot = lerpRGB(currentBgBot, targetBiome.bgBot, dt * 1.8);
+
+            // Camera smoothing
+            cameraY = lerp(cameraY, targetCameraY, dt * 6.5);
+            cameraZoom = lerp(cameraZoom, targetCameraZoom, dt * 4.5);
+
+            // Screen shake decay
+            if (shakeIntensity > 0) {
+                shakeIntensity = Math.max(0, shakeIntensity - dt * 28);
+            }
+
+            // Chrono-Focus Time-Dilation Countdown & Heartbeat Pulse
+            let timeScale = 1.0;
+            if (focusTimer > 0) {
+                focusTimer = Math.max(0, focusTimer - dt);
+                timeScale = 0.45; // 55% slow-motion!
+                heartbeatAccumulator += dt;
+                if (heartbeatAccumulator >= 0.85 && focusTimer > 0.2) {
+                    heartbeatAccumulator = 0;
+                    sound.playHeartbeat();
+                }
+                updateEnergyHUD();
+            }
+
+            // Update Atmospheric Clouds
+            for (const c of clouds) {
+                c.x += c.speed * dt;
+                if (c.x - c.w > width) {
+                    c.x = -c.w;
+                    c.y = Math.random() * height * 0.75;
+                }
+            }
+
+            // Update Wind Streaks (Stratosphere 10F–19F)
+            if (targetBiome.id === 1) {
+                for (const ws of windStreaks) {
+                    ws.x += ws.speed * windDirection * dt;
+                    if (windDirection > 0 && ws.x > width + 100) {
+                        ws.x = -100;
+                        ws.y = Math.random() * height;
+                    } else if (windDirection < 0 && ws.x < -100) {
+                        ws.x = width + 100;
+                        ws.y = Math.random() * height;
+                    }
+                }
+            }
+
+            // Active Sliding Block Movement + Biome Mechanics
+            if (state === 'PLAYING' && activeBlock) {
+                const axis = activeBlock.axis;
+                let effectiveSpeed = activeBlock.speed * timeScale;
+
+                // Biome 1 (10-19F): Crosswind Gusts push faster in windDirection, slower against it
+                if (targetBiome.id === 1) {
+                    const movingWithWind = Math.sign(effectiveSpeed) === windDirection;
+                    effectiveSpeed *= movingWithWind ? 1.28 : 0.76;
+                }
+
+                // Biome 2 (20-29F): Pulse Blocks gently breathe in width/depth
+                if (activeBlock.isPulseBlock) {
+                    activeBlock.pulsePhase += dt * 4.2 * timeScale;
+                    const breath = 1 + Math.sin(activeBlock.pulsePhase) * 0.14;
+                    if (axis === 'x') {
+                        activeBlock.w = Math.min(INITIAL_SIZE, activeBlock.baseW * breath);
+                    } else {
+                        activeBlock.d = Math.min(INITIAL_SIZE, activeBlock.baseD * breath);
+                    }
+                }
+
+                activeBlock[axis] += effectiveSpeed * dt;
+
+                if (activeBlock[axis] > SWING_LIMIT) {
+                    activeBlock[axis] = SWING_LIMIT;
+                    activeBlock.speed = -Math.abs(activeBlock.speed);
+                } else if (activeBlock[axis] < -SWING_LIMIT) {
+                    activeBlock[axis] = -SWING_LIMIT;
+                    activeBlock.speed = Math.abs(activeBlock.speed);
+                }
+            }
+
+            // Falling Sliced Overhangs Physics
+            for (let i = overhangs.length - 1; i >= 0; i--) {
+                const oh = overhangs[i];
+                oh.vy -= 940 * dt;
+                oh.x += oh.vx * dt;
+                oh.y += oh.vy * dt;
+                oh.z += oh.vz * dt;
+                oh.rotX += oh.vRot * dt;
+                oh.alpha -= dt * 0.85;
+                if (oh.alpha <= 0) overhangs.splice(i, 1);
+            }
+
+            // Shockwaves
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                const sw = shockwaves[i];
+                sw.expand += (sw.isSuper ? 145 : 95) * dt;
+                sw.alpha -= (sw.isSuper ? 1.4 : 1.8) * dt;
+                if (sw.alpha <= 0) shockwaves.splice(i, 1);
+            }
+
+            // Spark & Celebration Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.vy -= 430 * dt;
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.z += p.vz * dt;
+                p.alpha -= dt * 1.15;
+                if (p.alpha <= 0) particles.splice(i, 1);
+            }
+        }
+
+        function render(now) {
+            // 1. Dynamic Atmospheric Sky Gradient
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+            bgGrad.addColorStop(0, `rgb(${currentBgTop[0]}, ${currentBgTop[1]}, ${currentBgTop[2]})`);
+            bgGrad.addColorStop(1, `rgb(${currentBgBot[0]}, ${currentBgBot[1]}, ${currentBgBot[2]})`);
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            // 2. Parallax Stars (Visible in upper atmosphere & Deep Void 20F+)
+            const starVisibility = Math.min(1, Math.max(0.12, (floorsBuilt - 12) / 24));
+            for (const s of stars) {
+                const twinkle = 0.55 + 0.45 * Math.sin(now * 0.0025 + s.twinkleOffset);
+                const sy = (s.y + cameraY * s.parallax) % height;
+                const wrappedY = sy < 0 ? sy + height : sy;
+                ctx.beginPath();
+                ctx.arc(s.x, wrappedY, s.r, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 255, 255, ${starVisibility * twinkle * 0.85})`;
+                ctx.fill();
+            }
+
+            // 3. Soft Drifting Clouds (Strongest in Cloud Harbor 0F–14F)
+            const cloudVisibility = Math.max(0, 1 - floorsBuilt / 18);
+            if (cloudVisibility > 0.02) {
+                for (const c of clouds) {
+                    const cy = c.y + cameraY * 0.18;
+                    if (cy < -60 || cy > height + 60) continue;
+                    ctx.beginPath();
+                    ctx.roundRect(c.x, cy, c.w, c.h, c.h / 2);
+                    ctx.fillStyle = `rgba(255, 255, 255, ${c.alpha * cloudVisibility})`;
+                    ctx.fill();
+                }
+            }
+
+            // 4. Stratosphere Crosswind Streaks (10F–19F)
+            if (floorsBuilt >= 10 && floorsBuilt < 20) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(186, 230, 253, 0.24)';
+                ctx.lineWidth = 1.6;
+                for (const ws of windStreaks) {
+                    ctx.beginPath();
+                    ctx.moveTo(ws.x, ws.y);
+                    ctx.lineTo(ws.x - ws.len * windDirection, ws.y);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            // 5. Radial Atmosphere Spotlight
+            const radGrad = ctx.createRadialGradient(
+                width * 0.5, height * 0.55, 20,
+                width * 0.5, height * 0.55, Math.max(width, height) * 0.65
+            );
+            radGrad.addColorStop(0, focusTimer > 0 ? 'rgba(56, 189, 248, 0.18)' : 'rgba(255, 255, 255, 0.1)');
+            radGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            ctx.fillStyle = radGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            // 6. World Space Camera Transform
+            ctx.save();
+            const shakeX = shakeIntensity > 0 ? (Math.random() - 0.5) * shakeIntensity : 0;
+            const shakeY = shakeIntensity > 0 ? (Math.random() - 0.5) * shakeIntensity : 0;
+            const anchorY = state === 'GAMEOVER' ? height * 0.68 : height * 0.62;
+
+            ctx.translate(width / 2 + shakeX, anchorY + shakeY);
+            ctx.scale(cameraZoom, cameraZoom);
+            ctx.translate(0, cameraY);
+
+            // 7. Altitude Milestone Sky Markers
+            drawAltitudeBeacons();
+
+            // 8. Placed Citadel Floors (Painter's Algorithm bottom -> top)
+            const minVisibleY = cameraY - (height / cameraZoom) * 0.85;
+            for (let i = 0; i < stack.length; i++) {
+                const block = stack[i];
+                if (state !== 'GAMEOVER' && block.y + block.h < minVisibleY && i > 0) {
+                    continue;
+                }
+                drawIsoBox(block, 1, i > 0);
+            }
+
+            // 9. Shockwaves
+            for (const sw of shockwaves) {
+                drawShockwave(sw);
+            }
+
+            // 10. Active Sliding Block
+            if (activeBlock) {
+                drawIsoBox(activeBlock, 1, false);
+            }
+
+            // 11. Falling Sliced Overhangs
+            for (const oh of overhangs) {
+                drawIsoBox(oh, Math.max(0, oh.alpha), false);
+            }
+
+            // 12. Sparks & Particles
+            for (const p of particles) {
+                const proj = projectIso(p.x, p.y, p.z);
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, p.alpha);
+                ctx.fillStyle = `rgb(${p.rgb[0]}, ${p.rgb[1]}, ${p.rgb[2]})`;
+                ctx.beginPath();
+                ctx.arc(proj.x, proj.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        function gameLoop(now) {
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+
+            update(dt);
+            render(now);
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        /**
+         * ============================================================================
+         * INPUT HANDLERS (TOUCH, MOUSE, KEYBOARD)
+         * ============================================================================
+         */
+        canvas.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            if (e.target.closest('button')) return;
+            if (state === 'START' || state === 'PLAYING') {
+                dropBlock();
+            }
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+        }, { passive: false });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (state === 'START' || state === 'PLAYING') {
+                    dropBlock();
+                } else if (state === 'GAMEOVER') {
+                    initGame(true);
+                }
+            } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE') {
+                e.preventDefault();
+                activateChronoFocus();
+            }
+        });
+
+        focusBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            activateChronoFocus();
+        });
+
+        restartBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            initGame(true);
+        });
+
+        muteBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            sound.toggleMute();
+            updateMuteUI();
+        });
+
+        window.onload = () => {
+            initGame(false);
+            lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
+```
