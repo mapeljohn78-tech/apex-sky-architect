@@ -1,3 +1,4 @@
+
 name: Build Signed AAB
 
 on:
@@ -15,11 +16,11 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Set up Java 21
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: "zulu"
-          java-version: "21"
+          java-version: "17"
 
       - name: Install Capacitor and Generate Android Project
         run: |
@@ -53,7 +54,7 @@ jobs:
 
       - name: Build Signed AAB
         working-directory: android
-        run: ./gradlew bundleRelease
+        run: ./gradlew bundleRelease --stacktrace
 
       - name: Package AAB and Keystore
         run: |
